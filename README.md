@@ -1,2 +1,2 @@
 # ai-backend-service
-Projects related to AI
+A collection of practical AI projects, experiments and agent implementations
