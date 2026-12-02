@@ -16,8 +16,10 @@ A collection of independent Java-based AI backend projects.
 
 | Project | Description | Status |
 |---|---|---|
-| 01-ai-station-assistant | AI-powered stattion assistant backend | Planned |
-
+| 01-ai-station-assistant | AI-powered station assistant backend | In Progress |
+| 02-ai-tool-calling | AI function and tool calling | Planned |
+| 03-ai-agent | AI agent implementation | Planned |
+| 04-rag-service | Retrieval-Augmented Generation | Planned |
 
 ## Repository Structure
 

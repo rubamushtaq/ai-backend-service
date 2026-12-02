@@ -1,3 +1,4 @@
+cat > .gitignore <<'EOF'
 # Java
 *.class
 *.jar
@@ -27,3 +28,4 @@ target/
 # Local configuration
 application-local.properties
 application-local.yml
+EOF
