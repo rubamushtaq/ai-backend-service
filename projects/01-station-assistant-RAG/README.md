@@ -1,133 +1,117 @@
-# Station Assistant (learning project)
+# Station Assistant: RAG (Retrieval-Augmented Generation)
 
-A Spring Boot application where a Google Gemini agent answers questions about station officers. The agent uses two tools that look up sample data. It's built with LangChain4j.
+This part of the project answers questions from a document, the station procedures manual, instead of from the AI model's general knowledge. The model reads only the passages that match each question, so its answers come from your documents.
 
-**Sample data only.** The officers and certificates are made up. Don't put real officer or case records into the Gemini free tier, because Google may use free-tier data to improve its products.
+**Sample data only.** The manual in `src/main/resources/policies/station-procedures.txt` is fictional. Don't load real procedures or case records into the Gemini free tier.
 
-## What it does
+## Why RAG
 
-1. You send a question to `POST /api/agent/ask`.
-2. `AgentController` passes the question to the `StationAssistant` agent.
-3. LangChain4j sends the question and the tool descriptions to Gemini.
-4. Gemini asks for tools as needed, such as `findOfficersByStation` and `getCertificates`.
-5. LangChain4j runs the tools and sends the results back.
-6. When Gemini has enough information, it returns a text answer.
+An AI model only knows what it learned during training. It has never read your station's procedures, so without help it would guess. RAG fixes this:
 
-## Requirements
+- The answers come from your documents, not from guesses.
+- The assistant can name the section it used.
+- You can update the manual without retraining the model.
 
-- JDK 17 or newer (this project was tested with Java 21)
-- Maven 3.6.3 or newer
-- A Gemini API key from Google AI Studio
+## How it works
+
+The process has three steps.
+
+**1. Indexing (once, at startup)**
+- The manual is split into pieces of about 300 tokens, with 30 tokens of overlap so ideas aren't cut in half.
+- Each piece is sent to the Gemini embedding model, which returns an *embedding*: a list of numbers that represents the piece's meaning.
+- Each piece and its embedding are stored in an in-memory embedding store.
+
+**2. Retrieval (for each question)**
+- The question is turned into an embedding too.
+- The store returns the three pieces whose embeddings are closest to the question's embedding.
+- Closeness is measured by meaning, so the question doesn't need to use the same words as the manual.
+
+**3. Augmentation (for each question)**
+- The three pieces are added to the question as context.
+- Gemini answers using only those pieces, and the system instruction tells it to say when the answer isn't there.
+
+```
+Indexing (startup):   manual -> split -> embed each piece -> store
+Question:             question -> embed -> find 3 closest pieces
+Answer:               question + those 3 pieces -> Gemini -> answer
+```
+
+## Files
+
+```
+src/main/java/com/example/stationassistant/rag/
+├── RagConfig.java          Builds the embedding model, store, ingestion, and retriever
+├── PolicyAssistant.java    The assistant contract and its system instruction
+└── RagController.java      The REST endpoint
+src/main/resources/policies/
+└── station-procedures.txt  The document the assistant searches
+src/test/java/com/example/stationassistant/rag/
+└── PolicyDocumentTest.java Checks the document is on the classpath (no API call)
+```
 
 ## Setup
 
-Set your API key as an environment variable. Don't put it in the code.
+The RAG code uses the same setup as the agent: a Gemini API key in the `GEMINI_API_KEY` environment variable, and the `langchain4j` core and `langchain4j-google-genai` modules from `pom.xml`. The embedding model is `gemini-embedding-001`.
+
+## Run it
 
 ```bash
 export GEMINI_API_KEY=your-key-here
-```
-
-On Windows PowerShell:
-
-```powershell
-$env:GEMINI_API_KEY="your-key-here"
-```
-
-## Run the application
-
-```bash
 mvn spring-boot:run
 ```
 
-Wait for the line `Started StationAssistantApplication`.
+Startup takes a few seconds longer than usual, because the manual is embedded once at startup. That uses a small amount of your free quota.
 
-Ask a question from another terminal:
+## Try it
+
+Ask a question the manual answers:
 
 ```bash
-curl -X POST localhost:8080/api/agent/ask \
+curl -X POST localhost:8080/api/rag/ask \
   -H "Content-Type: application/json" \
-  -d '{"question": "Which officers are at station S5, and when do their certificates expire?"}'
+  -d '{"question": "Can an officer drive a patrol car if their driving certificate has expired?"}'
 ```
 
-The response is JSON:
+The answer should say no, and it should cite section 3, Driving certificate.
 
-```json
-{"answer": "..."}
+Ask a question the manual doesn't cover:
+
+```bash
+curl -X POST localhost:8080/api/rag/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What is the station budget for next year?"}'
 ```
 
-The console prints `[tool] ...` each time the agent runs a tool. For the question above, you should see one `findOfficersByStation` line and two `getCertificates` lines.
+The answer should say the assistant doesn't know. This shows the grounding is working: the assistant doesn't invent an answer.
 
 ## Run the tests
-
-The tests call the tools directly, so they don't need an API key or internet access.
 
 ```bash
 mvn test
 ```
 
-## Project structure
+The test only checks that the manual is on the classpath. It doesn't call Gemini.
 
-```
-src/main/java/com/example/stationassistant/
-├── StationAssistantApplication.java   Starts the Spring Boot app
-├── StationTools.java                  The tools the agent can call (@Tool)
-├── StationAssistant.java              The agent's contract (@SystemMessage)
-├── AssistantConfig.java               Creates the Gemini model and the agent
-└── AgentController.java               The REST endpoint
-src/main/resources/
-└── application.properties             Model name and API key setting
-src/test/java/com/example/stationassistant/
-└── StationToolsTest.java              Tests for the tools
-```
+## Settings you can change
 
-## How LangChain4j is used
+In `RagConfig.java`:
 
-| Concept | Where | What it does |
+| Setting | Current value | Effect |
 |---|---|---|
-| Tool | `StationTools` | `@Tool` marks a method the model can call. `@P` describes its input. |
-| Agent contract | `StationAssistant` | An interface. LangChain4j builds the implementation. |
-| System instruction | `StationAssistant` | `@SystemMessage` sets the assistant's rules. |
-| Model | `AssistantConfig` | `GoogleAiGeminiChatModel` connects to Gemini. |
-| Agent wiring | `AssistantConfig` | `AiServices.builder(...)` connects the model, tools, and interface. |
+| `DocumentSplitters.recursive(300, 30)` | 300 tokens, 30 overlap | Smaller pieces find more specific matches. Larger pieces keep more context. |
+| `maxResults(3)` | 3 pieces | More pieces give the model more context, but cost more tokens. |
 
-## Configuration
+After changing a setting, restart the app so the manual is indexed again.
 
-`src/main/resources/application.properties`:
+## Limitations
 
-```properties
-gemini.api-key=${GEMINI_API_KEY}
-gemini.model=gemini-2.5-flash
-```
-
-**Model choice:** Gemini 3 models currently return a `thought_signature` error with this LangChain4j version (1.23.0), so the default is `gemini-2.5-flash`. If you change the model, test one question first.
-
-## Switching providers
-
-To use another provider, change two things:
-
-1. The provider dependency in `pom.xml`, for example `langchain4j-anthropic` for Claude or `langchain4j-open-ai` for OpenAI.
-2. The `ChatModel` bean in `AssistantConfig`, using that provider's model class.
-
-`StationTools`, `StationAssistant`, and `AgentController` don't change.
-
-## Known limitations
-
-- **Sample data:** the officers and certificates are hard-coded in `StationTools`.
-- **Errors:** if Gemini is overloaded (HTTP 503), the request fails with a raw exception. A production version would retry and return a friendly message.
-- **No memory:** each question starts a new conversation.
-- **No permissions:** a real system must check what the logged-in user is allowed to see inside each tool.
-
-## Build a Docker image
-
-```bash
-mvn -q package -DskipTests
-docker build -t station-assistant .
-docker run -p 8080:8080 -e GEMINI_API_KEY=your-key station-assistant
-```
+- **Data is lost on restart.** The in-memory store is rebuilt from the manual every time the app starts. A production system stores embeddings in a database, such as PostgreSQL with pgvector.
+- **Only one document.** The code loads one file. Loading several files would mean reading a list of files and adding a source name to each piece.
+- **No relevance threshold.** The retriever always returns the three closest pieces, even if none is a good match. The assistant's instruction helps, but a minimum score would reject weak matches.
+- **Beta library.** The embedding model comes from the experimental `langchain4j-google-genai` module, so its classes may change.
 
 ## Next steps
 
-- **RAG:** answer questions from policy documents using embeddings and a vector store.
-- **Evaluation:** write 20 to 30 questions with expected answers and score the agent after each change.
-- **CI/CD:** run `mvn test` and build the Docker image on every push with GitHub Actions.
-- **Cloud and Kubernetes:** deploy the image and store `GEMINI_API_KEY` in the cloud's secrets service.
+- **Show sources:** add the section title to each piece, so the answer can cite it reliably.
+- **Store in a database:** use pgvector in Docker so the index survives restarts.
+- **Evaluate:** write 20 questions with known answers, including some the manual doesn't cover, and score the answers after each change.
