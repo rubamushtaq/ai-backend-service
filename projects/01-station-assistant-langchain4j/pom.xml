@@ -12,14 +12,26 @@
     </parent>
 
     <groupId>com.example</groupId>
-    <artifactId>station-assistant-langchain4j</artifactId>
+    <artifactId>station-assistant</artifactId>
     <version>1.0</version>
 
     <properties>
         <java.version>17</java.version>
-        <langchain4j.version>1.23.0</langchain4j.version>
+       <langchain4j.version>1.24.0-beta34</langchain4j.version>
     </properties>
 
+
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-bom</artifactId>
+            <version>1.24.1</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -32,22 +44,20 @@
         </dependency>
 
         <!-- Core LangChain4j: AiServices, @Tool, system messages, memory -->
-        <dependency>
-            <groupId>dev.langchain4j</groupId>
-            <artifactId>langchain4j</artifactId>
-            <version>${langchain4j.version}</version>
-        </dependency>
+         <dependency>
+        <groupId>dev.langchain4j</groupId>
+        <artifactId>langchain4j</artifactId>
+    </dependency>
 
         <!-- Provider module: Gemini. Swap this for another provider's module later. -->
-		      <dependency>
+        <dependency>
 		    <groupId>dev.langchain4j</groupId>
 		    <artifactId>langchain4j-google-genai</artifactId>
-		    <version>1.24.0-beta34</version>
 		</dependency>
     </dependencies>
 
     <build>
-       <finalName>station-assistant-langchain4j</finalName>
+        <finalName>station-assistant</finalName>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
