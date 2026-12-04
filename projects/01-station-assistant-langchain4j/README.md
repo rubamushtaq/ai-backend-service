@@ -1,4 +1,4 @@
-# Station Assistant
+# Station Assistant (LangChain4j)
 
 A Spring Boot application where a Google Gemini agent answers questions about station officers. The agent uses two tools that look up sample data. It's built with LangChain4j.
 
