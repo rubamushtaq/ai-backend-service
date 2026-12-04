@@ -12,7 +12,7 @@
     </parent>
 
     <groupId>com.example</groupId>
-    <artifactId>station-assistant</artifactId>
+    <artifactId>station-assistant-langchain4j</artifactId>
     <version>1.0</version>
 
     <properties>
@@ -57,7 +57,7 @@
     </dependencies>
 
     <build>
-        <finalName>station-assistant</finalName>
+        <finalName>station-assistant-langchain4j</finalName>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
